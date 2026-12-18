@@ -7,7 +7,7 @@
 - 真实 NIO token、refresh token、账号配置、车辆标识、PIN、证书私钥、设备配置和私人历史不能出现在代码、测试、文档、命令输出或 Git。用 synthetic/mock 与临时生成密钥。
 - 未获用户明确授权，绝不向真实 NIO 服务或车辆发送有副作用的请求：锁/解锁/解锁启动、空调、寻车、签到、PIN 验证、E2E 签名、证书注册/交换、推送订阅/测试、设置或服务调用。普通单测只能调用 fake session。
 - 不削弱 `READ_ONLY_MODE`、`CONTROL_ACTIONS_ENABLED`、`CHECKIN_ENABLED`、PIN 一次性尝试、风险冷却、操作确认、防重放、E2E 签名字段、脱敏诊断或 HA 权限检查。默认 `CHECKIN_ENABLED=False` 是部署选择，不要顺手改为 True。
-- 不读取 `/config/nio-certs`、HA `.storage/nio_*`、旧抓包或硬编码账号来补测试。需要真实线上验证时先停下说明风险并取得明确指令。凭据统一用用户级 `cred.cmd`，秘密只注入子进程 `T3_SECRET`，不打印。
+- 不读取 `/config/nio-certs`、HA `.storage/nio_*`、旧抓包或硬编码账号来补测试。需要真实线上验证时先停下说明风险并取得明确指令。凭据统一用用户级凭据库（调用约定见用户级 harness 指令），秘密只注入子进程 `T3_SECRET`，不打印。
 
 ## Harness 与编辑方式
 
@@ -29,4 +29,4 @@
 
 - `origin` 是 `BillDior/ha-nio`，`upstream` 是 `genelee26/ha-nio`。日常开发分支 `feature/ha-core-foundation`；未明确要求不推 `main`、不改写历史、不 force push。
 - 只有用户要求或任务明确包含提交/推送时才 Git 写入；只暂存本任务变更，保留别人的脏文件。
-- 需要父仓更新时先推送本仓提交并核对远端 SHA，再让 `BillDior/ha-config` 更新 `custom_components/nio` 指针。父仓或 HACS 发布由单独明确步骤处理。
+- 需要父仓更新时先推送本仓提交并核对远端 SHA，再让 HA 配置父仓更新 `custom_components/nio` 指针。父仓或 HACS 发布由单独明确步骤处理。
