@@ -180,6 +180,16 @@ def aggregate(
         if o.get("orderType") == const.ORDER_TYPE_MAINTENANCE and not is_cancelled(o)
     ]
     maint_desc = sorted(maint, key=lambda o: o["createTime"], reverse=True)
+    stations: dict[str, dict] = {}
+    for order in swaps:
+        name = order.get("station")
+        if not name:
+            continue
+        row = stations.setdefault(name, {"station": name, "count": 0, "cost": 0.0})
+        row["count"] += 1
+        row["cost"] = round(row["cost"] + _swap_cost(order), 2)
+    result["swap_station_ranking"] = sorted(stations.values(), key=lambda row: (-row["count"], row["station"]))
+    result["swap_top_station"] = result["swap_station_ranking"][0]["station"] if stations else None
     result["maintenance_count"] = len(maint)
     result["maintenance_last_time"] = (
         maint_desc[0]["createTime"] if maint_desc else None

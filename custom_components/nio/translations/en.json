@@ -7,7 +7,32 @@
         "data": {
           "capture": "Captured status request URL (the whole .../status?... line)",
           "token": "Bearer token (Authorization header)",
+          "sign_secret": "Signing secret (optional)",
+          "user_agent": "Captured User-Agent (optional)",
+          "user_guid": "Captured User-Guid (optional; defaults to this device_id)",
+          "account_profile": "Captured account request profile JSON (optional; blank preserves it)",
           "model": "Vehicle model"
+        }
+      },
+      "sms_start": {
+        "title": "NIO SMS authentication",
+        "description": "Send one SMS to the account in the captured profile. No emulator is required. Do not repeat after a risk or captcha response.",
+        "data": {
+          "send_sms": "Send one verification SMS"
+        }
+      },
+      "sms_confirm": {
+        "title": "Enter verification code",
+        "description": "Enter the six-digit code. Tokens will be saved only after validating the same vehicle.",
+        "data": {
+          "verification_code": "SMS verification code"
+        }
+      },
+      "reauth": {
+        "title": "Re-authenticate NIO",
+        "menu_options": {
+          "sms_start": "SMS verification",
+          "reauth_confirm": "Update token manually"
         }
       },
       "reauth_confirm": {
@@ -15,17 +40,28 @@
         "description": "Paste a fresh Bearer token. If the signature was rejected (e.g. the NIO app updated), also paste a newly captured status request URL to refresh it.",
         "data": {
           "token": "Bearer token (Authorization header)",
+          "sign_secret": "Signing secret (optional)",
+          "user_agent": "Captured User-Agent (optional)",
+          "user_guid": "Captured User-Guid (optional; defaults to this device_id)",
+          "account_profile": "Captured account request profile JSON (optional; blank preserves it)",
           "capture": "Captured status request URL (optional — only if re-sniffed)"
         }
       }
     },
     "error": {
+      "invalid_verification_code": "Enter six ASCII digits.",
+      "invalid_account_profile": "The account request profile is not valid JSON with query and form objects.",
       "invalid_auth": "The NIO API rejected the token. Re-sniff a fresh Bearer token.",
       "invalid_sign": "The NIO API rejected the signature, not the token — the captured request no longer matches (the app likely updated). Re-sniff a current status request and paste the whole URL.",
       "invalid_url": "Couldn't parse that as a status request. Paste the whole line containing /vehicle/.../status?...&sign=...",
       "cannot_connect": "Could not reach the NIO API."
     },
     "abort": {
+      "account_profile_missing": "Configure a captured account request profile first.",
+      "sms_request_failed": "SMS request failed. No automatic retry was made.",
+      "sms_login_failed": "SMS login failed. No automatic retry was made.",
+      "sms_cooldown": "An SMS was requested recently. Wait before trying again.",
+      "sms_vehicle_validation_failed": "The new token could not read the configured vehicle; credentials were not replaced.",
       "already_configured": "This vehicle is already configured.",
       "reauth_successful": "Re-authentication was successful."
     }
@@ -37,13 +73,20 @@
         "menu_options": {
           "intervals": "Polling cadence",
           "credentials": "Credentials (token)",
+          "orders": "Service-order collection",
+          "history": "Journeys and consumption",
+          "controls": "Explicit vehicle controls",
+          "checkin": "Daily checkin",
+          "sms_start": "SMS authentication",
           "debug": "Debug mode"
         }
       },
       "debug": {
         "title": "Debug mode",
         "description": "When on, injected debug orders show and count in the popup/sensors (never in long-term statistics), and the refresh buttons prompt to download diagnostics for the developer. After downloading the diagnostics, please open an issue at github.com/genelee26/ha-nio/issues and attach the file so it can be tracked.",
-        "data": { "debug": "Enable debug mode" }
+        "data": {
+          "debug": "Enable debug mode"
+        }
       },
       "intervals": {
         "title": "Polling cadence",
@@ -56,16 +99,67 @@
           "day_end_hour": "Daytime ends at (hour)"
         }
       },
+      "sms_start": {
+        "title": "NIO SMS authentication",
+        "description": "Send one SMS to the captured account.",
+        "data": {
+          "send_sms": "Send one verification SMS"
+        }
+      },
+      "sms_confirm": {
+        "title": "Enter verification code",
+        "description": "Validate the same vehicle before saving new tokens.",
+        "data": {
+          "verification_code": "Six-digit code"
+        }
+      },
+      "checkin": {
+        "title": "Daily checkin",
+        "description": "After 09:00 local time, attempt at most once each day. Attempts are persisted before sending; failure does not trigger another request that day.",
+        "data": {
+          "checkin_enabled": "Enable daily checkin"
+        }
+      },
+      "controls": {
+        "title": "Vehicle controls",
+        "description": "Default off. Each command requires confirmation and a stationary vehicle. Locking can use cached parked/resting status; other commands require a recent sample. Acceptance is not execution; PIN or certificate requirements stop the operation.",
+        "data": {
+          "controls_enabled": "Enable explicitly confirmed vehicle controls"
+        }
+      },
+      "history": {
+        "title": "Journeys and consumption",
+        "description": "Telemetry history shares existing polls. Journey queries run hourly. Set confirmed battery capacity in kWh; 0 means unknown and disables energy calculations.",
+        "data": {
+          "journeys_enabled": "Enable hourly journey query",
+          "battery_capacity_kwh": "Confirmed battery capacity (0 = unknown)"
+        }
+      },
+      "orders": {
+        "title": "Service-order collection",
+        "description": "Collect recent orders on a separate 12-hour cadence. Full history is optional, resumes across restarts and leaves 10 minutes between pages.",
+        "data": {
+          "orders_enabled": "Enable service-order collection",
+          "orders_backfill": "Collect complete history",
+          "interval_orders_hours": "Collection interval (hours)"
+        }
+      },
       "credentials": {
         "title": "Update credentials",
         "description": "Paste a fresh Bearer token. To refresh the captured request too (e.g. after a NIO app update), also paste a newly captured status request URL.",
         "data": {
           "token": "Bearer token (Authorization header)",
+          "sign_secret": "Signing secret (optional)",
+          "user_agent": "Captured User-Agent (optional)",
+          "user_guid": "Captured User-Guid (optional; defaults to this device_id)",
+          "account_profile": "Captured account request profile JSON (optional; blank preserves it)",
           "capture": "Captured status request URL (optional — only if re-sniffed)"
         }
       }
     },
     "error": {
+      "invalid_verification_code": "Enter six ASCII digits.",
+      "invalid_account_profile": "The account request profile is not valid JSON with query and form objects.",
       "invalid_auth": "The NIO API rejected the token. Re-sniff a fresh Bearer token.",
       "invalid_sign": "The NIO API rejected the signature, not the token — the captured request no longer matches (the app likely updated). Re-sniff a current status request and paste the whole URL.",
       "invalid_url": "Couldn't parse that as a status request. Paste the whole line containing /vehicle/.../status?...&sign=...",
@@ -91,52 +185,387 @@
       "name": "Inject debug order",
       "description": "Developer-only: inject a debug billing order (a built-in sample or a raw order dict). Flagged debug — hidden unless debug mode is on, and never counted in long-term statistics.",
       "fields": {
-        "device_id": { "name": "Vehicle", "description": "The NIO device (optional if only one vehicle is configured)." },
-        "sample": { "name": "Built-in sample", "description": "A bundled sample order to inject." },
-        "order": { "name": "Raw order", "description": "A raw order dict (as returned by getTabOrder) to inject instead of a sample." }
+        "device_id": {
+          "name": "Vehicle",
+          "description": "The NIO device (optional if only one vehicle is configured)."
+        },
+        "sample": {
+          "name": "Built-in sample",
+          "description": "A bundled sample order to inject."
+        },
+        "order": {
+          "name": "Raw order",
+          "description": "A raw order dict (as returned by getTabOrder) to inject instead of a sample."
+        }
       }
     },
     "clear_debug_orders": {
       "name": "Clear debug orders",
       "description": "Developer-only: remove all injected debug orders from the ledger.",
       "fields": {
-        "device_id": { "name": "Vehicle", "description": "The NIO device (optional if only one vehicle is configured)." }
+        "device_id": {
+          "name": "Vehicle",
+          "description": "The NIO device (optional if only one vehicle is configured)."
+        }
       }
     }
   },
   "entity": {
     "sensor": {
-      "battery": { "name": "Battery" },
-      "remaining_range": { "name": "Range (CLTC)" },
-      "remaining_actual_range": { "name": "Range (actual)" },
-      "range_achievement_rate": { "name": "Range achievement rate" },
+      "gear": {
+        "name": "Gear code"
+      },
+      "speed": {
+        "name": "Speed raw value"
+      },
+      "parking_active_feature": {
+        "name": "Parking active feature code"
+      },
+      "mirror_front_left": {
+        "name": "Left mirror code"
+      },
+      "mirror_front_right": {
+        "name": "Right mirror code"
+      },
+      "sunroof_shade_position": {
+        "name": "Sunroof shade position"
+      },
+      "cabin_pm25": {
+        "name": "Cabin PM2.5 raw value"
+      },
+      "cabin_filter_active": {
+        "name": "Cabin filter code"
+      },
+      "overheat_protection_state": {
+        "name": "Overheat protection code"
+      },
+      "defrost_state": {
+        "name": "Defrost code"
+      },
+      "model_validation_mae": {
+        "name": "Held-out model MAE"
+      },
+      "model_validation_count": {
+        "name": "Held-out model samples"
+      },
+      "model_empirical_90_error": {
+        "name": "Held-out empirical 90% error"
+      },
+      "model_validation_status": {
+        "name": "Model validation status"
+      },
+      "response_time": {
+        "name": "Status response time"
+      },
+      "controls_enabled": {
+        "name": "Vehicle controls enabled"
+      },
+      "continuous_days": {
+        "name": "Consecutive checkin days"
+      },
+      "checkin_credit": {
+        "name": "Checkin credit"
+      },
+      "checkin_status": {
+        "name": "Checkin status"
+      },
+      "checkin_attempt_day": {
+        "name": "Checkin attempted day"
+      },
+      "checked_in_today": {
+        "name": "Checked in today"
+      },
+      "swap_top_station": {
+        "name": "Most used recorded swap station"
+      },
+      "orders_backfill_stalled": {
+        "name": "Order backfill stalled"
+      },
+      "access_token_expiry": {
+        "name": "Access token nominal expiry"
+      },
+      "refresh_token_expiry": {
+        "name": "Refresh token nominal expiry"
+      },
+      "pet_mode": {
+        "name": "Pet mode code"
+      },
+      "camping_mode": {
+        "name": "Camping mode code"
+      },
+      "power_hold_mode": {
+        "name": "Power hold mode code"
+      },
+      "defender_mode": {
+        "name": "Defender mode code"
+      },
+      "remote_video_state": {
+        "name": "Remote video code"
+      },
+      "child_presence_state": {
+        "name": "Child presence code"
+      },
+      "head_light_state": {
+        "name": "Headlight code"
+      },
+      "parking_light_left_state": {
+        "name": "Left parking light code"
+      },
+      "parking_light_right_state": {
+        "name": "Right parking light code"
+      },
+      "day_running_light_state": {
+        "name": "Day running light code"
+      },
+      "low_voltage_battery_soc": {
+        "name": "12V battery SOC"
+      },
+      "low_voltage_battery_voltage": {
+        "name": "12V battery voltage"
+      },
+      "fridge_temperature": {
+        "name": "Fridge temperature"
+      },
+      "fridge_state": {
+        "name": "Fridge state code"
+      },
+      "maintenance_state": {
+        "name": "Maintenance state code"
+      },
+      "maintenance_item_count": {
+        "name": "Current maintenance items"
+      },
+      "charger_type": {
+        "name": "Charger type code"
+      },
+      "v2l_power": {
+        "name": "V2L power"
+      },
+      "observed_daily_distance": {
+        "name": "Observed daily distance"
+      },
+      "measured_consumption": {
+        "name": "Calculated SOC consumption"
+      },
+      "consumption_segment_count": {
+        "name": "Valid consumption segments"
+      },
+      "model_sample_count": {
+        "name": "Model samples"
+      },
+      "predicted_consumption": {
+        "name": "Experimental consumption prediction"
+      },
+      "model_training_error": {
+        "name": "Model training error"
+      },
+      "model_status": {
+        "name": "Model status"
+      },
+      "journey_count": {
+        "name": "Saved journeys"
+      },
+      "latest_journey_distance": {
+        "name": "Latest journey distance"
+      },
+      "history_point_count": {
+        "name": "History sample count"
+      },
+      "order_total": {
+        "name": "Collected orders"
+      },
+      "orders_last_sync": {
+        "name": "Orders last sync"
+      },
+      "orders_coverage": {
+        "name": "Orders coverage",
+        "state": {
+          "unknown": "Unknown",
+          "recent": "Recent records",
+          "complete": "Complete history"
+        }
+      },
+      "window_position_front_left": {
+        "name": "Front left window opening"
+      },
+      "window_position_front_right": {
+        "name": "Front right window opening"
+      },
+      "window_position_rear_left": {
+        "name": "Rear left window opening"
+      },
+      "window_position_rear_right": {
+        "name": "Rear right window opening"
+      },
+      "sunroof_position": {
+        "name": "Sunroof opening"
+      },
+      "driving_mode": {
+        "name": "Driving mode code"
+      },
+      "remote_park_mode": {
+        "name": "Remote parking mode code"
+      },
+      "air_conditioner_state": {
+        "name": "Air conditioner state code"
+      },
+      "battery_preheat_state": {
+        "name": "Battery preheat state code"
+      },
+      "battery_warmup_state": {
+        "name": "Battery warmup state code"
+      },
+      "seat_vent_front_left": {
+        "name": "Seat ventilation front left"
+      },
+      "seat_vent_front_right": {
+        "name": "Seat ventilation front right"
+      },
+      "seat_vent_rear_left": {
+        "name": "Seat ventilation rear left"
+      },
+      "seat_vent_rear_right": {
+        "name": "Seat ventilation rear right"
+      },
+      "charging_current": {
+        "name": "Charging current"
+      },
+      "charging_voltage": {
+        "name": "Charging voltage"
+      },
+      "charging_limit": {
+        "name": "Charging limit"
+      },
+      "tyre_temperature_front_left": {
+        "name": "Tyre temperature front left"
+      },
+      "tyre_temperature_front_right": {
+        "name": "Tyre temperature front right"
+      },
+      "tyre_temperature_rear_left": {
+        "name": "Tyre temperature rear left"
+      },
+      "tyre_temperature_rear_right": {
+        "name": "Tyre temperature rear right"
+      },
+      "last_fetch_time": {
+        "name": "HA fetch time"
+      },
+      "soc_sample_time": {
+        "name": "Battery sample time"
+      },
+      "tyre_sample_time": {
+        "name": "Tyre sample time"
+      },
+      "door_sample_time": {
+        "name": "Door sample time"
+      },
+      "window_sample_time": {
+        "name": "Window sample time"
+      },
+      "hvac_sample_time": {
+        "name": "Cabin sample time"
+      },
+      "exterior_sample_time": {
+        "name": "Vehicle sample time"
+      },
+      "position_sample_time": {
+        "name": "Position sample time"
+      },
+      "heating_sample_time": {
+        "name": "Heating sample time"
+      },
+      "seat_heat_front_left": {
+        "name": "Seat heating front left"
+      },
+      "seat_heat_front_right": {
+        "name": "Seat heating front right"
+      },
+      "seat_heat_rear_left": {
+        "name": "Seat heating rear left"
+      },
+      "seat_heat_rear_right": {
+        "name": "Seat heating rear right"
+      },
+      "steering_wheel_heat": {
+        "name": "Steering wheel heating"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "remaining_range": {
+        "name": "Range (CLTC)"
+      },
+      "remaining_actual_range": {
+        "name": "Range (actual)"
+      },
+      "range_achievement_rate": {
+        "name": "Range achievement rate"
+      },
       "vehicle_state": {
         "name": "Vehicle state",
         "state": {
           "driving": "Driving",
           "parked": "Parked",
-          "resting": "Resting",
+          "drive_present": "Drive present",
+          "updating": "Updating",
           "unknown": "Unknown"
         }
       },
-      "charging_power": { "name": "Charging power" },
-      "inside_temperature": { "name": "Inside temperature" },
-      "outside_temperature": { "name": "Outside temperature" },
-      "mileage": { "name": "Mileage" },
-      "tyre_pressure_front_left": { "name": "Tyre pressure front left" },
-      "tyre_pressure_front_right": { "name": "Tyre pressure front right" },
-      "tyre_pressure_rear_left": { "name": "Tyre pressure rear left" },
-      "tyre_pressure_rear_right": { "name": "Tyre pressure rear right" },
-      "fota_version": { "name": "Firmware version" },
-      "swap_total_cost": { "name": "Battery swap total cost" },
-      "swap_count": { "name": "Battery swap count" },
-      "swap_last_time": { "name": "Last swap time" },
-      "swap_last_cost": { "name": "Last swap cost" },
-      "swap_last_station": { "name": "Last swap station" },
-      "swap_month_count": { "name": "Swaps this month" },
-      "swap_month_cost": { "name": "Swap cost this month" },
-      "maintenance_count": { "name": "Maintenance count" },
-      "maintenance_last_time": { "name": "Last maintenance time" },
+      "charging_power": {
+        "name": "Charging power"
+      },
+      "inside_temperature": {
+        "name": "Inside temperature"
+      },
+      "outside_temperature": {
+        "name": "Outside temperature"
+      },
+      "mileage": {
+        "name": "Mileage"
+      },
+      "tyre_pressure_front_left": {
+        "name": "Tyre pressure front left"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Tyre pressure front right"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Tyre pressure rear left"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Tyre pressure rear right"
+      },
+      "fota_version": {
+        "name": "Firmware version"
+      },
+      "swap_total_cost": {
+        "name": "Battery swap total cost"
+      },
+      "swap_count": {
+        "name": "Battery swap count"
+      },
+      "swap_last_time": {
+        "name": "Last swap time"
+      },
+      "swap_last_cost": {
+        "name": "Last swap cost"
+      },
+      "swap_last_station": {
+        "name": "Last swap station"
+      },
+      "swap_month_count": {
+        "name": "Swaps this month"
+      },
+      "swap_month_cost": {
+        "name": "Swap cost this month"
+      },
+      "maintenance_count": {
+        "name": "Maintenance count"
+      },
+      "maintenance_last_time": {
+        "name": "Last maintenance time"
+      },
       "orders_sync": {
         "name": "Orders sync",
         "state": {
@@ -144,29 +573,89 @@
           "backfilling": "Backfilling history",
           "up_to_date": "Up to date"
         }
+      },
+      "navi_destination": {
+        "name": "Navigation destination"
+      },
+      "last_push_time": {
+        "name": "Last push time"
       }
     },
     "binary_sensor": {
-      "driving": { "name": "Driving" },
-      "sleeping": { "name": "Sleeping" },
-      "door": { "name": "Doors" },
-      "window": { "name": "Windows" },
-      "lock": { "name": "Lock" },
-      "charging": { "name": "Charging" },
-      "connected": { "name": "Cloud connection" }
+      "tyre_pressure_alert": {
+        "name": "Configured tyre pressure alert"
+      },
+      "cdc_connected": {
+        "name": "CDC connection"
+      },
+      "adc_connected": {
+        "name": "ADC connection"
+      },
+      "door_ajar_front_left_status": {
+        "name": "Front left door"
+      },
+      "door_ajar_front_right_status": {
+        "name": "Front right door"
+      },
+      "door_ajar_rear_left_status": {
+        "name": "Rear left door"
+      },
+      "door_ajar_rear_right_status": {
+        "name": "Rear right door"
+      },
+      "engine_hood_ajar_status": {
+        "name": "Hood"
+      },
+      "tailgate_ajar_status": {
+        "name": "Tailgate"
+      },
+      "second_charge_port_ajar_status": {
+        "name": "Charge port"
+      },
+      "driving": {
+        "name": "Driving"
+      },
+      "sleeping": {
+        "name": "Sleeping"
+      },
+      "door": {
+        "name": "Doors"
+      },
+      "window": {
+        "name": "Windows"
+      },
+      "lock": {
+        "name": "Lock"
+      },
+      "charging": {
+        "name": "Charging"
+      },
+      "connected": {
+        "name": "Cloud connection"
+      }
     },
     "device_tracker": {
-      "location": { "name": "Location" }
+      "location": {
+        "name": "Location"
+      }
     },
     "button": {
-      "refresh": { "name": "Refresh data" },
-      "refresh_orders": { "name": "Refresh service orders" }
+      "refresh": {
+        "name": "Refresh data"
+      },
+      "refresh_orders": {
+        "name": "Refresh service orders"
+      }
     }
   },
   "issues": {
     "incomplete_capture": {
       "title": "NIO capture is missing data fields",
       "description": "The captured status request doesn't ask for these sections: {fields}. The matching sensors (doors, windows, lock, temperatures, firmware…) will stay \"unknown\" — the signature locks the request, so the missing sections can't be added. Fix: capture a status request from the vehicle's main page (pull-to-refresh) so it asks for the full field set, then update the credentials (NIO → Configure → Credentials) with the new capture."
+    },
+    "token_expiring": {
+      "title": "NIO access token expiring",
+      "description": "The NIO access token expires in {days} day(s). NIO has no silent refresh; reauthenticate the integration (SMS) to renew before polling stops."
     }
   }
 }

@@ -7,7 +7,32 @@
         "data": {
           "capture": "抓到的状态请求 URL（整条 .../status?... ）",
           "token": "Bearer token（Authorization 头）",
+          "sign_secret": "签名密钥（选填）",
+          "user_agent": "捕获的 User-Agent（选填）",
+          "user_guid": "捕获的 User-Guid（选填，默认同组 device_id）",
+          "account_profile": "捕获的账号请求配置 JSON（选填，留空保留原值）",
           "model": "车型"
+        }
+      },
+      "sms_start": {
+        "title": "蔚来短信认证",
+        "description": "向捕获账号配置中的手机号发送一次验证码，不需要模拟器。若官方要求验证码图形验证或触发风控则停止，不重复发送。",
+        "data": {
+          "send_sms": "发送一次短信验证码"
+        }
+      },
+      "sms_confirm": {
+        "title": "填写短信验证码",
+        "description": "填写六位验证码；验证可读取同一车辆后才保存新 token。",
+        "data": {
+          "verification_code": "短信验证码"
+        }
+      },
+      "reauth": {
+        "title": "重新认证蔚来",
+        "menu_options": {
+          "sms_start": "短信验证码认证",
+          "reauth_confirm": "手动更新 token"
         }
       },
       "reauth_confirm": {
@@ -15,17 +40,28 @@
         "description": "粘贴新的 Bearer token。若是签名被拒（例如 NIO App 升级了），再粘贴一条新抓的状态请求 URL 来刷新。",
         "data": {
           "token": "Bearer token（Authorization 头）",
+          "sign_secret": "签名密钥（选填）",
+          "user_agent": "捕获的 User-Agent（选填）",
+          "user_guid": "捕获的 User-Guid（选填，默认同组 device_id）",
+          "account_profile": "捕获的账号请求配置 JSON（选填，留空保留原值）",
           "capture": "抓到的状态请求 URL（可选——仅在重新抓包时填）"
         }
       }
     },
     "error": {
+      "invalid_verification_code": "请输入六位数字验证码。",
+      "invalid_account_profile": "账号配置须为包含 query 和 form 对象的有效 JSON。",
       "invalid_auth": "NIO API 拒绝了该 token。请重新抓一个新的 Bearer token。",
       "invalid_sign": "NIO API 拒绝的是签名、不是 token——抓的请求已和服务端对不上（多半是 App 升级了）。请重新抓一次当前的状态请求，把整条 URL 粘进来。",
       "invalid_url": "无法识别为状态请求。请把包含 /vehicle/.../status?...&sign=... 的整行粘进来。",
       "cannot_connect": "无法连接 NIO API。"
     },
     "abort": {
+      "account_profile_missing": "请先配置捕获的账号请求配置。",
+      "sms_request_failed": "短信请求失败，未自动重试或绕过官方验证。",
+      "sms_login_failed": "短信登录失败，未自动重试。",
+      "sms_cooldown": "近期已请求短信，请稍后再由你主动发起。",
+      "sms_vehicle_validation_failed": "新 token 未能读取已配置车辆，未替换原凭据。",
       "already_configured": "该车辆已配置。",
       "reauth_successful": "重新认证成功。"
     }
@@ -37,13 +73,20 @@
         "menu_options": {
           "intervals": "刷新频率",
           "credentials": "认证（Token）",
+          "orders": "服务订单采集",
+          "history": "行程与能耗",
+          "controls": "明确确认的车辆控制",
+          "checkin": "每日签到",
+          "sms_start": "短信重新认证",
           "debug": "调试模式"
         }
       },
       "debug": {
         "title": "调试模式",
         "description": "开启后：注入的调试订单会在弹窗/传感器里显示并计数（但永不进入长期统计），刷新按钮会提示下载诊断发给开发者。下载诊断后，建议到 github.com/genelee26/ha-nio/issues 提一个 issue 并附上该文件，方便跟踪。",
-        "data": { "debug": "启用调试模式" }
+        "data": {
+          "debug": "启用调试模式"
+        }
       },
       "intervals": {
         "title": "刷新频率",
@@ -56,16 +99,67 @@
           "day_end_hour": "白天结束（时）"
         }
       },
+      "sms_start": {
+        "title": "蔚来短信认证",
+        "description": "仅向捕获的账号发送一次短信，不重复发送。",
+        "data": {
+          "send_sms": "发送一次短信验证码"
+        }
+      },
+      "sms_confirm": {
+        "title": "填写验证码",
+        "description": "验证可读取同一车辆后保存新 token。",
+        "data": {
+          "verification_code": "六位短信验证码"
+        }
+      },
+      "checkin": {
+        "title": "每日签到",
+        "description": "当地时间09:00后每日最多尝试一次，发送前保存尝试日期；失败当天不重试，重启也不会重复发送。",
+        "data": {
+          "checkin_enabled": "启用每日签到"
+        }
+      },
+      "controls": {
+        "title": "车辆控制",
+        "description": "默认关闭。每条指令必须明确确认且车辆静止；锁车允许驻车/休眠缓存，其他指令要求新鲜采样。服务端受理不代表车辆执行；要求PIN或证书时停止，不自动重试。",
+        "data": {
+          "controls_enabled": "启用明确确认的车辆控制"
+        }
+      },
+      "history": {
+        "title": "行程与能耗",
+        "description": "历史车况复用已有轮询；最近行程每小时查询。请填写已确认的电池容量，0 表示未知，不计算能耗。",
+        "data": {
+          "journeys_enabled": "启用小时级行程查询",
+          "battery_capacity_kwh": "已确认电池容量（0 表示未知）"
+        }
+      },
+      "orders": {
+        "title": "服务订单采集",
+        "description": "近期订单使用独立的 12 小时低频同步。完整历史默认不开启；开启后每页间隔 10 分钟，并在重启后继续。",
+        "data": {
+          "orders_enabled": "启用服务订单采集",
+          "orders_backfill": "采集完整历史",
+          "interval_orders_hours": "同步间隔（小时）"
+        }
+      },
       "credentials": {
         "title": "更新认证",
         "description": "粘贴新的 Bearer token。若想顺便刷新抓包请求（例如 NIO App 升级后），再粘贴一条新抓的状态请求 URL。",
         "data": {
           "token": "Bearer token（Authorization 头）",
+          "sign_secret": "签名密钥（选填）",
+          "user_agent": "捕获的 User-Agent（选填）",
+          "user_guid": "捕获的 User-Guid（选填，默认同组 device_id）",
+          "account_profile": "捕获的账号请求配置 JSON（选填，留空保留原值）",
           "capture": "抓到的状态请求 URL（可选——仅在重新抓包时填）"
         }
       }
     },
     "error": {
+      "invalid_verification_code": "请输入六位数字验证码。",
+      "invalid_account_profile": "账号配置须为包含 query 和 form 对象的有效 JSON。",
       "invalid_auth": "NIO API 拒绝了该 token。请重新抓一个新的 Bearer token。",
       "invalid_sign": "NIO API 拒绝的是签名、不是 token——抓的请求已和服务端对不上（多半是 App 升级了）。请重新抓一次当前的状态请求，把整条 URL 粘进来。",
       "invalid_url": "无法识别为状态请求。请把包含 /vehicle/.../status?...&sign=... 的整行粘进来。",
@@ -91,52 +185,387 @@
       "name": "注入调试订单",
       "description": "仅开发者用：注入一条调试账单（内置样例或原始订单 dict）。标记为 debug——调试模式关时隐藏、不计数，且永不进长期统计。",
       "fields": {
-        "device_id": { "name": "车辆", "description": "NIO 设备（只配一辆车时可不填）。" },
-        "sample": { "name": "内置样例", "description": "要注入的内置样例订单。" },
-        "order": { "name": "原始订单", "description": "要注入的原始订单 dict（getTabOrder 返回的格式），替代内置样例。" }
+        "device_id": {
+          "name": "车辆",
+          "description": "NIO 设备（只配一辆车时可不填）。"
+        },
+        "sample": {
+          "name": "内置样例",
+          "description": "要注入的内置样例订单。"
+        },
+        "order": {
+          "name": "原始订单",
+          "description": "要注入的原始订单 dict（getTabOrder 返回的格式），替代内置样例。"
+        }
       }
     },
     "clear_debug_orders": {
       "name": "清除调试订单",
       "description": "仅开发者用：从账本里移除所有注入的调试订单。",
       "fields": {
-        "device_id": { "name": "车辆", "description": "NIO 设备（只配一辆车时可不填）。" }
+        "device_id": {
+          "name": "车辆",
+          "description": "NIO 设备（只配一辆车时可不填）。"
+        }
       }
     }
   },
   "entity": {
     "sensor": {
-      "battery": { "name": "电池电量" },
-      "remaining_range": { "name": "续航(CLTC)" },
-      "remaining_actual_range": { "name": "续航(实际)" },
-      "range_achievement_rate": { "name": "续航达成率" },
+      "gear": {
+        "name": "挡位代码"
+      },
+      "speed": {
+        "name": "车速原始值"
+      },
+      "parking_active_feature": {
+        "name": "泊车功能代码"
+      },
+      "mirror_front_left": {
+        "name": "左后视镜代码"
+      },
+      "mirror_front_right": {
+        "name": "右后视镜代码"
+      },
+      "sunroof_shade_position": {
+        "name": "天窗遮阳帘位置"
+      },
+      "cabin_pm25": {
+        "name": "座舱PM2.5原始值"
+      },
+      "cabin_filter_active": {
+        "name": "空气过滤代码"
+      },
+      "overheat_protection_state": {
+        "name": "过热保护代码"
+      },
+      "defrost_state": {
+        "name": "除霜代码"
+      },
+      "model_validation_mae": {
+        "name": "模型留出验证MAE"
+      },
+      "model_validation_count": {
+        "name": "模型留出验证样本"
+      },
+      "model_empirical_90_error": {
+        "name": "留出经验90%误差"
+      },
+      "model_validation_status": {
+        "name": "模型验证状态"
+      },
+      "response_time": {
+        "name": "车况响应耗时"
+      },
+      "controls_enabled": {
+        "name": "车辆控制启用"
+      },
+      "continuous_days": {
+        "name": "连续签到天数"
+      },
+      "checkin_credit": {
+        "name": "签到积分"
+      },
+      "checkin_status": {
+        "name": "签到状态"
+      },
+      "checkin_attempt_day": {
+        "name": "签到尝试日期"
+      },
+      "checked_in_today": {
+        "name": "今日签到"
+      },
+      "swap_top_station": {
+        "name": "已记录最常用换电站"
+      },
+      "orders_backfill_stalled": {
+        "name": "订单回填停滞"
+      },
+      "access_token_expiry": {
+        "name": "Access token 标称到期"
+      },
+      "refresh_token_expiry": {
+        "name": "Refresh token 标称到期"
+      },
+      "pet_mode": {
+        "name": "宠物模式代码"
+      },
+      "camping_mode": {
+        "name": "露营模式代码"
+      },
+      "power_hold_mode": {
+        "name": "离车不下电代码"
+      },
+      "defender_mode": {
+        "name": "守卫模式代码"
+      },
+      "remote_video_state": {
+        "name": "远程查看代码"
+      },
+      "child_presence_state": {
+        "name": "儿童遗留检测代码"
+      },
+      "head_light_state": {
+        "name": "前大灯状态代码"
+      },
+      "parking_light_left_state": {
+        "name": "左驻车灯代码"
+      },
+      "parking_light_right_state": {
+        "name": "右驻车灯代码"
+      },
+      "day_running_light_state": {
+        "name": "日行灯状态代码"
+      },
+      "low_voltage_battery_soc": {
+        "name": "12V 电量"
+      },
+      "low_voltage_battery_voltage": {
+        "name": "12V 电压"
+      },
+      "fridge_temperature": {
+        "name": "冰箱温度"
+      },
+      "fridge_state": {
+        "name": "冰箱状态代码"
+      },
+      "maintenance_state": {
+        "name": "维保状态代码"
+      },
+      "maintenance_item_count": {
+        "name": "当前维保项目"
+      },
+      "charger_type": {
+        "name": "充电桩类型代码"
+      },
+      "v2l_power": {
+        "name": "对外放电功率"
+      },
+      "observed_daily_distance": {
+        "name": "今日已观测里程"
+      },
+      "measured_consumption": {
+        "name": "SOC 差值计算电耗"
+      },
+      "consumption_segment_count": {
+        "name": "有效电耗段"
+      },
+      "model_sample_count": {
+        "name": "模型样本"
+      },
+      "predicted_consumption": {
+        "name": "实验性预测电耗"
+      },
+      "model_training_error": {
+        "name": "模型训练误差"
+      },
+      "model_status": {
+        "name": "模型状态"
+      },
+      "journey_count": {
+        "name": "已保存行程"
+      },
+      "latest_journey_distance": {
+        "name": "最近行程里程"
+      },
+      "history_point_count": {
+        "name": "历史样本数"
+      },
+      "order_total": {
+        "name": "已采集订单"
+      },
+      "orders_last_sync": {
+        "name": "订单最近同步"
+      },
+      "orders_coverage": {
+        "name": "订单覆盖范围",
+        "state": {
+          "unknown": "未知",
+          "recent": "近期记录",
+          "complete": "完整历史"
+        }
+      },
+      "window_position_front_left": {
+        "name": "左前窗开度"
+      },
+      "window_position_front_right": {
+        "name": "右前窗开度"
+      },
+      "window_position_rear_left": {
+        "name": "左后窗开度"
+      },
+      "window_position_rear_right": {
+        "name": "右后窗开度"
+      },
+      "sunroof_position": {
+        "name": "天窗开度"
+      },
+      "driving_mode": {
+        "name": "驾驶模式代码"
+      },
+      "remote_park_mode": {
+        "name": "远程泊车模式代码"
+      },
+      "air_conditioner_state": {
+        "name": "空调状态代码"
+      },
+      "battery_preheat_state": {
+        "name": "电池预热状态代码"
+      },
+      "battery_warmup_state": {
+        "name": "电池保温状态代码"
+      },
+      "seat_vent_front_left": {
+        "name": "座椅通风·左前"
+      },
+      "seat_vent_front_right": {
+        "name": "座椅通风·右前"
+      },
+      "seat_vent_rear_left": {
+        "name": "座椅通风·左后"
+      },
+      "seat_vent_rear_right": {
+        "name": "座椅通风·右后"
+      },
+      "charging_current": {
+        "name": "充电电流"
+      },
+      "charging_voltage": {
+        "name": "充电电压"
+      },
+      "charging_limit": {
+        "name": "限充目标"
+      },
+      "tyre_temperature_front_left": {
+        "name": "胎温·左前"
+      },
+      "tyre_temperature_front_right": {
+        "name": "胎温·右前"
+      },
+      "tyre_temperature_rear_left": {
+        "name": "胎温·左后"
+      },
+      "tyre_temperature_rear_right": {
+        "name": "胎温·右后"
+      },
+      "last_fetch_time": {
+        "name": "HA 获取时间"
+      },
+      "soc_sample_time": {
+        "name": "电池采样时间"
+      },
+      "tyre_sample_time": {
+        "name": "轮胎采样时间"
+      },
+      "door_sample_time": {
+        "name": "车门采样时间"
+      },
+      "window_sample_time": {
+        "name": "车窗采样时间"
+      },
+      "hvac_sample_time": {
+        "name": "座舱采样时间"
+      },
+      "exterior_sample_time": {
+        "name": "车辆采样时间"
+      },
+      "position_sample_time": {
+        "name": "位置采样时间"
+      },
+      "heating_sample_time": {
+        "name": "舒适采样时间"
+      },
+      "seat_heat_front_left": {
+        "name": "座椅加热·左前"
+      },
+      "seat_heat_front_right": {
+        "name": "座椅加热·右前"
+      },
+      "seat_heat_rear_left": {
+        "name": "座椅加热·左后"
+      },
+      "seat_heat_rear_right": {
+        "name": "座椅加热·右后"
+      },
+      "steering_wheel_heat": {
+        "name": "方向盘加热"
+      },
+      "battery": {
+        "name": "电池电量"
+      },
+      "remaining_range": {
+        "name": "续航(CLTC)"
+      },
+      "remaining_actual_range": {
+        "name": "续航(实际)"
+      },
+      "range_achievement_rate": {
+        "name": "续航达成率"
+      },
       "vehicle_state": {
         "name": "车辆状态",
         "state": {
           "driving": "驾驶中",
-          "parked": "已停止",
-          "resting": "驻车休息",
+          "parked": "已停泊",
+          "drive_present": "驾驶就位",
+          "updating": "升级中",
           "unknown": "未知"
         }
       },
-      "charging_power": { "name": "充电功率" },
-      "inside_temperature": { "name": "车内温度" },
-      "outside_temperature": { "name": "车外温度" },
-      "mileage": { "name": "总里程" },
-      "tyre_pressure_front_left": { "name": "胎压·左前" },
-      "tyre_pressure_front_right": { "name": "胎压·右前" },
-      "tyre_pressure_rear_left": { "name": "胎压·左后" },
-      "tyre_pressure_rear_right": { "name": "胎压·右后" },
-      "fota_version": { "name": "固件版本" },
-      "swap_total_cost": { "name": "累计换电花费" },
-      "swap_count": { "name": "累计换电次数" },
-      "swap_last_time": { "name": "最近换电时间" },
-      "swap_last_cost": { "name": "最近换电花费" },
-      "swap_last_station": { "name": "最近换电站点" },
-      "swap_month_count": { "name": "本月换电次数" },
-      "swap_month_cost": { "name": "本月换电花费" },
-      "maintenance_count": { "name": "维保次数" },
-      "maintenance_last_time": { "name": "最近维保时间" },
+      "charging_power": {
+        "name": "充电功率"
+      },
+      "inside_temperature": {
+        "name": "车内温度"
+      },
+      "outside_temperature": {
+        "name": "车外温度"
+      },
+      "mileage": {
+        "name": "总里程"
+      },
+      "tyre_pressure_front_left": {
+        "name": "胎压·左前"
+      },
+      "tyre_pressure_front_right": {
+        "name": "胎压·右前"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "胎压·左后"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "胎压·右后"
+      },
+      "fota_version": {
+        "name": "固件版本"
+      },
+      "swap_total_cost": {
+        "name": "累计换电花费"
+      },
+      "swap_count": {
+        "name": "累计换电次数"
+      },
+      "swap_last_time": {
+        "name": "最近换电时间"
+      },
+      "swap_last_cost": {
+        "name": "最近换电花费"
+      },
+      "swap_last_station": {
+        "name": "最近换电站点"
+      },
+      "swap_month_count": {
+        "name": "本月换电次数"
+      },
+      "swap_month_cost": {
+        "name": "本月换电花费"
+      },
+      "maintenance_count": {
+        "name": "维保次数"
+      },
+      "maintenance_last_time": {
+        "name": "最近维保时间"
+      },
       "orders_sync": {
         "name": "订单同步状态",
         "state": {
@@ -144,29 +573,89 @@
           "backfilling": "历史回填中",
           "up_to_date": "已最新"
         }
+      },
+      "navi_destination": {
+        "name": "导航目的地"
+      },
+      "last_push_time": {
+        "name": "最近推送时间"
       }
     },
     "binary_sensor": {
-      "driving": { "name": "驾驶状态" },
-      "sleeping": { "name": "睡眠状态" },
-      "door": { "name": "车门" },
-      "window": { "name": "车窗" },
-      "lock": { "name": "车锁" },
-      "charging": { "name": "充电中" },
-      "connected": { "name": "云端连接" }
+      "tyre_pressure_alert": {
+        "name": "配置胎压告警"
+      },
+      "cdc_connected": {
+        "name": "CDC 连接"
+      },
+      "adc_connected": {
+        "name": "ADC 连接"
+      },
+      "door_ajar_front_left_status": {
+        "name": "左前门"
+      },
+      "door_ajar_front_right_status": {
+        "name": "右前门"
+      },
+      "door_ajar_rear_left_status": {
+        "name": "左后门"
+      },
+      "door_ajar_rear_right_status": {
+        "name": "右后门"
+      },
+      "engine_hood_ajar_status": {
+        "name": "机舱盖"
+      },
+      "tailgate_ajar_status": {
+        "name": "尾门"
+      },
+      "second_charge_port_ajar_status": {
+        "name": "充电口"
+      },
+      "driving": {
+        "name": "驾驶状态"
+      },
+      "sleeping": {
+        "name": "睡眠状态"
+      },
+      "door": {
+        "name": "车门"
+      },
+      "window": {
+        "name": "车窗"
+      },
+      "lock": {
+        "name": "车锁"
+      },
+      "charging": {
+        "name": "充电中"
+      },
+      "connected": {
+        "name": "云端连接"
+      }
     },
     "device_tracker": {
-      "location": { "name": "位置" }
+      "location": {
+        "name": "位置"
+      }
     },
     "button": {
-      "refresh": { "name": "数据刷新" },
-      "refresh_orders": { "name": "刷新服务订单" }
+      "refresh": {
+        "name": "数据刷新"
+      },
+      "refresh_orders": {
+        "name": "刷新服务订单"
+      }
     }
   },
   "issues": {
     "incomplete_capture": {
       "title": "NIO 抓包缺少数据字段",
       "description": "捕获的 status 请求没有请求这些段：{fields}。对应的传感器（车门、车窗、车锁、温度、固件…）会一直显示「未知」——签名锁死了请求，缺的段补不进去。解决：从车辆主页下拉刷新时重新抓一条 status 请求（这样会请求完整字段集），再到 NIO → 配置 → 凭证 用新抓包更新。"
+    },
+    "token_expiring": {
+      "title": "NIO 访问令牌即将过期",
+      "description": "NIO 访问令牌将在 {days} 天后过期。蔚来无静默续期接口，请在集成中重新认证（短信）以续期，避免 polling 中断。"
     }
   }
 }

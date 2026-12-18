@@ -27,9 +27,17 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOOR_AJAR_FIELDS, DOOR_CLOSED, LOCK_LOCKED, WINDOW_POSN_FIELDS
+from .const import (
+    DOOR_AJAR_FIELDS,
+    DOOR_CLOSED,
+    LOCK_LOCKED,
+    VEHICLE_STATE_DRIVING,
+    VEHICLE_STATE_PARKED,
+    WINDOW_POSN_FIELDS,
+)
 from .coordinator import NioConfigEntry, NioDataUpdateCoordinator
 from .entity import NioEntity
+from .nio_core.alerts import tyre_alert
 
 
 def _any_door_open(data: dict[str, Any]) -> bool | None:
@@ -38,7 +46,9 @@ def _any_door_open(data: dict[str, Any]) -> bool | None:
     if all(v is None for v in values):
         return None
     # 0 = open (field-tested); anything that isn't "closed" counts as open.
-    return any(v is not None and v != DOOR_CLOSED for v in values)
+    if any(v is not None and v != DOOR_CLOSED for v in values):
+        return True
+    return None if any(v is None for v in values) else False
 
 
 def _any_window_open(data: dict[str, Any]) -> bool | None:
@@ -46,12 +56,14 @@ def _any_window_open(data: dict[str, Any]) -> bool | None:
     values = [windows.get(f) for f in WINDOW_POSN_FIELDS]
     if all(v is None for v in values):
         return None
-    return any(v not in (None, 0) for v in values)
+    if any(v not in (None, 0) for v in values):
+        return True
+    return None if any(v is None for v in values) else False
 
 
 def _is_driving(data: dict[str, Any]) -> bool | None:
     state = (data.get("exterior_status") or {}).get("vehicle_state")
-    return None if state is None else state == 1
+    return None if state is None else state == VEHICLE_STATE_DRIVING
 
 
 def _is_sleeping(data: dict[str, Any]) -> bool | None:
@@ -59,7 +71,7 @@ def _is_sleeping(data: dict[str, Any]) -> bool | None:
     state = exterior.get("vehicle_state")
     if state is None:
         return None
-    return state != 1 and exterior.get("comf_ena", 0) != 1
+    return state == VEHICLE_STATE_PARKED and exterior.get("comf_ena", 0) != 1
 
 
 def _is_unlocked(data: dict[str, Any]) -> bool | None:
@@ -85,6 +97,9 @@ class NioBinarySensorDescription(BinarySensorEntityDescription):
 
 
 BINARY_SENSORS: tuple[NioBinarySensorDescription, ...] = (
+    NioBinarySensorDescription(key="tyre_pressure_alert", translation_key="tyre_pressure_alert",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data: tyre_alert(data, data.get("_nio_tyre_min", 0), data.get("_nio_tyre_max", 0))),
     NioBinarySensorDescription(
         key="driving",
         translation_key="driving",
@@ -127,6 +142,28 @@ BINARY_SENSORS: tuple[NioBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_is_connected,
+    ),
+    *(
+        NioBinarySensorDescription(
+            key=key,
+            translation_key=key,
+            device_class=BinarySensorDeviceClass.CONNECTIVITY,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=(lambda field: lambda d: (d.get("connection_status") or {}).get(field))(key),
+        )
+        for key in ("cdc_connected", "adc_connected")
+    ),
+    *(
+        NioBinarySensorDescription(
+            key=field,
+            translation_key=field,
+            device_class=BinarySensorDeviceClass.DOOR,
+            value_fn=(lambda field: lambda d: (
+                None if (d.get("door_status") or {}).get(field) is None
+                else (d.get("door_status") or {})[field] != DOOR_CLOSED
+            ))(field),
+        )
+        for field in (*DOOR_AJAR_FIELDS, "engine_hood_ajar_status", "second_charge_port_ajar_status")
     ),
 )
 

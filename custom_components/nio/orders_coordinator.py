@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import orders as orders_logic
-from .api import NioApiError, NioAuthError, NioOrdersClient
+from .api import NioApiError, NioAuthError, NioOrdersClient, NioRateLimitError
 from .const import (
     BACKFILL_PAGE_GAP,
     CONF_VEHICLE_ID,
@@ -64,6 +64,10 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(hours=hours),
         )
         self.client = client
+        self._enabled = bool(entry.options.get("orders_enabled", False))
+        self._backfill_enabled = bool(entry.options.get("orders_backfill", False))
+        self._last_sync_time: int | None = None
+        self._last_page_fetch: int | None = None
         self._vehicle_id = entry.data[CONF_VEHICLE_ID]
         # Re-read on every reload; an options change reloads the entry.
         self._debug = bool(entry.options.get(OPT_DEBUG, DEFAULT_DEBUG))
@@ -73,6 +77,9 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ledger: dict[str, dict] = {}
         self._backfill_complete = False
         self._backfill_offset = 0
+        self._backfill_cursor: dict | None = None
+        self._backfill_stalled = False
+        self._last_page_ids: list[str] = []
         self._backfill_task: asyncio.Task | None = None
         self.sync_status = SYNC_IDLE
 
@@ -82,33 +89,55 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Never blocks on the network: the steady-state/backfill fetches run
         afterwards, so a flaky orders gateway can't hold up the integration.
         """
+        if not self._enabled:
+            self.update_interval = None
+            self.async_set_updated_data(self._snapshot())
+            return
         stored = await self._store.async_load()
         if stored:
             self._ledger = stored.get("ledger") or {}
             self._backfill_complete = bool(stored.get("backfill_complete"))
             self._backfill_offset = int(stored.get("backfill_offset") or 0)
-        if self._backfill_complete:
+            self._last_sync_time = stored.get("last_sync_time")
+            self._last_page_fetch = stored.get("last_page_fetch") or (_now_ms() if self._backfill_offset else None)
+            self._backfill_cursor = stored.get("backfill_cursor")
+            self._backfill_stalled = bool(stored.get("backfill_stalled"))
+            self._last_page_ids = stored.get("last_page_ids") or []
+            if self._backfill_offset and not self._backfill_cursor:
+                self._backfill_offset = 0
+        if self._backfill_complete or self._last_sync_time is not None:
             self.sync_status = SYNC_UP_TO_DATE
         self.async_set_updated_data(self._snapshot())
-        if not self._backfill_complete:
+        if self._backfill_enabled and not self._backfill_complete:
             self._start_backfill()
+        elif self._last_sync_time is None:
+            await self.async_refresh()
 
     def _snapshot(self) -> dict[str, Any]:
+        if not self._enabled or (not self._ledger and self._last_sync_time is None):
+            return {"sync_status": SYNC_IDLE, "orders_enabled": self._enabled,
+                    "orders_coverage": "unknown", "order_total": None, "orders_last_sync": None}
         snap = orders_logic.aggregate(
             self._ledger, now_ms=_now_ms(), include_debug=self._debug
         )
         snap["sync_status"] = self.sync_status
         snap["order_total"] = len(self._ledger)
+        snap["orders_enabled"] = self._enabled
+        snap["orders_coverage"] = "complete" if self._backfill_complete else "recent"
+        snap["orders_last_sync"] = self._last_sync_time
+        snap["backfill_stalled"] = self._backfill_stalled
         return snap
 
     def orders_response(self, include_cancelled: bool = True) -> dict[str, Any]:
         """Full ledger + summary for the get_service_orders service / card popup."""
-        return orders_logic.build_orders_response(
-            self._ledger,
-            _now_ms(),
-            include_cancelled=include_cancelled,
+        result = orders_logic.build_orders_response(
+            self._ledger, _now_ms(), include_cancelled=include_cancelled,
             include_debug=self._debug,
         )
+        result["coverage"] = "complete" if self._backfill_complete else "recent"
+        result["enabled"] = self._enabled
+        result["last_sync_time"] = self._last_sync_time
+        return result
 
     async def async_inject_debug_order(self, raw: dict) -> dict:
         """Inject a debug order (developer-only): normalize, flag, persist.
@@ -146,6 +175,8 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "backfill_complete": self._backfill_complete,
             "backfill_offset": self._backfill_offset,
             "ledger_size": len(self._ledger),
+            "backfill_stalled": self._backfill_stalled,
+            "cursor_present": self._backfill_cursor is not None,
             "last_response": self.client.last_response,
             "ledger": list(self._ledger.values()),
         }
@@ -156,6 +187,11 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "ledger": self._ledger,
                 "backfill_complete": self._backfill_complete,
                 "backfill_offset": self._backfill_offset,
+                "last_sync_time": self._last_sync_time,
+                "last_page_fetch": self._last_page_fetch,
+                "backfill_cursor": self._backfill_cursor,
+                "backfill_stalled": self._backfill_stalled,
+                "last_page_ids": self._last_page_ids,
             }
         )
 
@@ -164,6 +200,8 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async_import_swap_statistics(self.hass, self._vehicle_id, points)
 
     def _start_backfill(self) -> None:
+        if self._backfill_stalled:
+            return
         if self._backfill_task and not self._backfill_task.done():
             return
         self.sync_status = SYNC_BACKFILLING
@@ -180,19 +218,34 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         try:
             while True:
+                if self._last_page_fetch is not None:
+                    delay = BACKFILL_PAGE_GAP - (_now_ms() - self._last_page_fetch) / 1000
+                    if delay > 0:
+                        await asyncio.sleep(delay)
                 orders, has_more = await self.client.async_fetch_page(
-                    offset=self._backfill_offset, limit=ORDERS_PAGE_SIZE
+                    offset=self._backfill_offset, limit=ORDERS_PAGE_SIZE, cursor=self._backfill_cursor
                 )
+                self._last_page_fetch = _now_ms()
+                page_ids = sorted(str(order.get("orderNo")) for order in orders)
+                next_cursor = self.client.last_cursor
+                if has_more and (not next_cursor or next_cursor == self._backfill_cursor or page_ids == self._last_page_ids):
+                    self._backfill_stalled = True
+                    self.sync_status = SYNC_IDLE
+                    await self._persist()
+                    self.async_set_updated_data(self._snapshot())
+                    return
+                self._backfill_cursor = next_cursor
+                self._last_page_ids = page_ids
                 if orders:
                     self._ledger, _ = orders_logic.merge_into_ledger(
-                        self._ledger, orders
+                        self._ledger, [order for order in orders
+                                       if order.get("vehicleId") == self._vehicle_id]
                     )
                     self._backfill_offset += len(orders)
                     await self._persist()
                     self.async_set_updated_data(self._snapshot())
                 if not has_more or not orders:
                     break
-                await asyncio.sleep(BACKFILL_PAGE_GAP)
         except (NioAuthError, NioApiError) as err:
             # Non-fatal: pause and leave backfill incomplete. The shared token is
             # also used by the status coordinator, which raises the reauth; on
@@ -202,6 +255,7 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         self._backfill_complete = True
+        self._last_sync_time = _now_ms()
         self.sync_status = SYNC_UP_TO_DATE
         await self._persist()
         self._import_statistics()  # full series now that history is complete
@@ -210,7 +264,9 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Steady-state tick (12h / manual button): refresh the recent window."""
-        if not self._backfill_complete:
+        if not self._enabled:
+            return self._snapshot()
+        if self._backfill_enabled and not self._backfill_complete:
             # Backfill owns fetching until history is in, so don't double up — but
             # resume it if a transient (non-auth) error stalled it. _start_backfill
             # is idempotent (a no-op while the task is still running); this also
@@ -219,15 +275,21 @@ class NioOrdersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._snapshot()
         try:
             recent = await self.client.async_fetch_recent()
+        except NioRateLimitError as err:
+            self.update_interval = timedelta(seconds=err.retry_after)
+            raise UpdateFailed("NIO orders paused after rate limiting") from err
         except NioAuthError as err:
             raise ConfigEntryAuthFailed("NIO token rejected (orders)") from err
         except NioApiError as err:
             raise UpdateFailed(str(err)) from err
 
-        self._ledger, dirty_since = orders_logic.merge_into_ledger(self._ledger, recent)
+        self._ledger, dirty_since = orders_logic.merge_into_ledger(
+            self._ledger, [order for order in recent if order.get("vehicleId") == self._vehicle_id]
+        )
         self.sync_status = SYNC_UP_TO_DATE
-        if dirty_since is not None:
-            await self._persist()
+        self._last_sync_time = _now_ms()
+        await self._persist()
+        if dirty_since is not None and self._backfill_complete:
             self._import_statistics(since_ms=dirty_since)
         return self._snapshot()
 

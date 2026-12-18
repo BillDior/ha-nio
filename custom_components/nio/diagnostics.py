@@ -31,19 +31,44 @@ REDACTED = "**REDACTED**"
 # wholesale, to keep the diagnostically useful field=/app_ver visible.
 TO_REDACT = {
     CONF_TOKEN,
+    "sign_secret",
+    "refresh_token",
+    "account_profile",
+    "mobile",
+    "client_id",
+    "terminal",
+    "verification_code",
+    "pin",
+    "pin_code",
+    "key_id",
+    "ticket",
+    "Authorization",
+    "authorization",
+    "user_agent",
+    "account_id",
+    "pet_account_id",
+    "pw_hold_acc_id",
+    "camping_account_id",
+    "defender_account_id",
+    "remote_video_acc_id",
+    "User-Guid",
+    "user_guid",
     CONF_VEHICLE_ID,
     "device_id",
     "sign",
     "timestamp",
     "vinCode",
     "vehicleId",
+    "orderNo",
+    "resourceAddress",
+    "url",
     "longitude",
     "latitude",
 }
 
 # Params hidden inside the status query string; everything else (field, app_ver,
 # region, app_id, lang) is kept.
-_QUERY_SECRET_PARAMS = {"sign", "device_id", "timestamp"}
+_QUERY_SECRET_PARAMS = {"sign", "device_id", "vehicle_id", "timestamp"}
 
 
 def _redact_query(query: str) -> str:
@@ -82,21 +107,15 @@ async def async_get_config_entry_diagnostics(
 
     runtime = entry.runtime_data
     if isinstance(runtime, NioRuntimeData):
-        # Best-effort: refresh both raw responses on download, so the bundle
-        # always carries them even if no refresh button was pressed first
-        # (the orders client doesn't fetch on setup). A failed fetch is fine —
-        # the client still keeps whatever payload (incl. an error) it last saw.
-        for fetch in (
-            runtime.status.client.async_get_status,
-            runtime.orders.client.async_fetch_recent,
-        ):
-            try:
-                await fetch()
-            except Exception:  # noqa: BLE001 - diagnostics must never fail
-                pass
         diag["status_last_response"] = async_redact_data(
             runtime.status.client.last_response or {}, TO_REDACT
         )
         diag["orders"] = async_redact_data(runtime.orders.diagnostics(), TO_REDACT)
+        diag["history"] = runtime.history.diagnostics()
+        diag["response_time_ms"] = runtime.status.client.last_response_time_ms
+        diag["checkin"] = {"enabled": runtime.checkin.enabled,
+                           "attempt_day": runtime.checkin.data.get("checkin_attempt_day")}
+        if runtime.realtime is not None:
+            diag["realtime_websocket"] = runtime.realtime.diagnostics()
 
     return diag

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nio-ha-core"
+version = "0.1.0"
+description = "Platform-independent NIO request signing and telemetry primitives"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["custom_components/nio"]
+include = ["nio_core*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["third_party", ".git", ".venv", "build", "dist"]

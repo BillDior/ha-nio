@@ -1,3 +1,72 @@
+checkin:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: nio
+
+vehicle_control:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: nio
+    action:
+      required: true
+      selector:
+        select:
+          options:
+            - findme
+            - lock
+            - unlock
+            - unlock_start
+            - climate_on
+            - climate_off
+    confirm:
+      required: true
+      default: false
+      selector:
+        boolean:
+    temperature:
+      required: false
+      selector:
+        number:
+          min: 18
+          max: 30
+          step: 0.5
+          unit_of_measurement: °C
+    pin:
+      required: false
+      selector:
+        text:
+          type: password
+
+get_virtual_key_summary:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: nio
+
+get_vehicle_history:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: nio
+
+get_maintenance:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: nio
+
 get_service_orders:
   fields:
     device_id:

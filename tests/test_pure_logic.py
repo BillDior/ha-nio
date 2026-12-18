@@ -73,6 +73,7 @@ def test_door_open_semantics():
 
 def test_vehicle_state_and_soc():
     assert DATA["exterior_status"]["vehicle_state"] == const.VEHICLE_STATE_PARKED
+    assert const.VEHICLE_STATES[3] == "drive_present"
     soc = DATA["soc_status"]
     rate = round(soc["remaining_actual_range"] / soc["remaining_range"] * 100, 1)
     assert rate == 68.6, rate

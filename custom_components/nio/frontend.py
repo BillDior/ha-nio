@@ -52,7 +52,7 @@ async def async_register_card(hass: HomeAssistant) -> None:
         ]
     )
     integration = await async_get_integration(hass, DOMAIN)
-    url = f"{CARD_PATH}?v={integration.version}"
+    url = f"{CARD_PATH}?v={integration.version}&ui=unlock-start-1"
     domain_data["static_registered"] = True
 
     if not await _async_ensure_resource(hass, url):

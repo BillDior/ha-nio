@@ -4,18 +4,38 @@ from __future__ import annotations
 
 DOMAIN = "nio"
 
+# Household deployment policy. Telemetry always stays enabled. Controls are
+# enabled only for the explicitly verified secondary-account actions below.
+# The official app's dedicated read-only vehicle-status WebSocket is used for
+# realtime telemetry; the legacy generic MQTT push and check-in remain disabled.
+READ_ONLY_MODE = False
+CONTROL_ACTIONS_ENABLED = frozenset({"lock", "unlock", "unlock_start", "findme", "climate_on", "climate_off"})
+CHECKIN_ENABLED = False
+REALTIME_ENABLED = True
+PUSH_ENABLED = False
+# Bind the dedicated HA MQTT client to the vehicle owner's push routing account.
+# The authenticated token remains the co-driver's token; this only selects the
+# account inbox that the server should route vehicle event pushes to.
+PUSH_ACCOUNT_ID = "317487248"
+
 # Bundled static assets (map marker logo) served by the integration itself.
 STATIC_URL_BASE = "/nio_static"
 ENTITY_PICTURE = f"{STATIC_URL_BASE}/nio_logo.png"
 
 # --- Config entry data keys (v2: the whole sniffed request, replayed verbatim) ---
 CONF_TOKEN = "token"
+CONF_SIGN_SECRET = "sign_secret"
+CONF_USER_AGENT = "user_agent"
+CONF_USER_GUID = "user_guid"
 CONF_VEHICLE_ID = "vehicle_id"
 # The verbatim status-request query string (everything after the URL's '?').
 # Replayed byte-for-byte because the server's sign covers the entire param set
 # (field list + order, app_ver, device_id, timestamp, …) — see capture.py.
 CONF_QUERY = "query"
 CONF_MODEL = "model"
+# Dedicated MQTT push clientId (register_client + bind_client at setup). Kept
+# separate from the phone app's so the two never disconnect each other.
+CONF_PUSH_CLIENT_ID = "push_client_id"
 
 # --- Legacy v1 data keys (per-field). Read only by the migration in __init__. ---
 CONF_DEVICE_ID = "device_id"
@@ -43,6 +63,8 @@ DEFAULT_DAY_END = 19
 
 # --- NIO private API (as captured from the iOS app) ---
 API_HOST = "icar.nio.com"
+# Command and PIN endpoints live on the mutual-TLS port, not the regular 443.
+CONTROL_HOST = "icar.nio.com:4430"
 API_STATUS_PATH = "/api/2/rvs/vehicle/{vehicle_id}/status"
 API_HOST_HEADER = "tsp.nio.com"
 API_APP_ID = "10002"
@@ -91,14 +113,16 @@ API_FIELDS = [
 # hvac_status, fota_status.
 CRITICAL_FIELDS = ("exterior", "soc", "door", "window", "hvac", "fota")
 
-# exterior_status.vehicle_state observed values
+# exterior_status.vehicle_state values from the official ExteriorStatus model.
 VEHICLE_STATE_DRIVING = 1
 VEHICLE_STATE_PARKED = 2
-VEHICLE_STATE_RESTING = 3
+VEHICLE_STATE_DRIVE_PRESENT = 3
+VEHICLE_STATE_UPDATING = 4
 VEHICLE_STATES = {
     VEHICLE_STATE_DRIVING: "driving",
     VEHICLE_STATE_PARKED: "parked",
-    VEHICLE_STATE_RESTING: "resting",
+    VEHICLE_STATE_DRIVE_PRESENT: "drive_present",
+    VEHICLE_STATE_UPDATING: "updating",
 }
 
 # door_status *_ajar_status values (field-tested 2026-06-06, all 5 openings):

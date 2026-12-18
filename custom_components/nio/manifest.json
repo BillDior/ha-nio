@@ -6,8 +6,8 @@
   "dependencies": ["http", "frontend", "lovelace"],
   "documentation": "https://github.com/genelee26/ha-nio",
   "integration_type": "device",
-  "iot_class": "cloud_polling",
+  "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/genelee26/ha-nio/issues",
-  "requirements": [],
-  "version": "0.4.6"
+  "requirements": ["pycryptodome==3.23.0", "paho-mqtt==2.1.0"],
+  "version": "0.8.2"
 }
