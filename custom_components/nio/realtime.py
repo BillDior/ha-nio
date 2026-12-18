@@ -148,7 +148,9 @@ class NioRealtimeClient:
         if not self.entry.data.get(CONF_VEHICLE_ID):
             raise RuntimeError("NIO vehicle id unavailable for realtime WebSocket")
         self._stopping = False
-        self._task = self.hass.async_create_task(
+        # Long-running socket loop must be a background task; a regular task
+        # makes Home Assistant bootstrap wait for the WebSocket to finish.
+        self._task = self.hass.async_create_background_task(
             self._run_forever(), name="nio_realtime_ws"
         )
 
