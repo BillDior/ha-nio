@@ -29,4 +29,4 @@
 
 - `origin` 是 `BillDior/ha-nio`，`upstream` 是 `genelee26/ha-nio`。日常开发分支 `feature/ha-core-foundation`；未明确要求不推 `main`、不改写历史、不 force push。
 - 只有用户要求或任务明确包含提交/推送时才 Git 写入；只暂存本任务变更，保留别人的脏文件。
-- 需要父仓更新时先推送本仓提交并核对远端 SHA，再让 HA 配置父仓更新 `custom_components/nio` 指针。父仓或 HACS 发布由单独明确步骤处理。
+- 需要父仓更新时先推送本仓提交并核对远端 SHA，再让 HA 配置父仓更新 `vendor/ha-nio` 指针；实际安装目录仍是 HA 的 `custom_components/nio`。父仓或 HACS 发布由单独明确步骤处理。

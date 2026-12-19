@@ -7,7 +7,7 @@
 - GitHub fork：`BillDior/ha-nio`；开发分支 `feature/ha-core-foundation`；`main` 仍是上游发布线。
 - 上级来源：`genelee26/ha-nio`。`third_party/NIO-Dash-iOS` 是固定到上游提交的参考 submodule，只用于核对车况、算法和设计语义，不是运行时依赖。
 - 目标：把 NIO 车辆、历史、订单、提醒/Dashboard 能力集中在 HA 后端，前端由 HA 提供；不依赖手机模拟器常驻。
-- 作为 submodule 被 HA 配置父仓在 `custom_components/nio` 引用。父仓固定已推送提交；本仓不编辑父仓或 HA 主机。
+- 作为 submodule 被 HA 配置父仓在 `vendor/ha-nio` 引用；部署只安装本仓内部的 `custom_components/nio`，不把仓库根当作 HA 集成目录。父仓固定已推送提交；本仓不编辑父仓或 HA 主机。
 - 当前功能是开发候选，不等于已经通过 HACS 发布。`README.md` 的状态表比 `docs/PLAN.md` 的阶段验收记录更适合判断现状；PLAN 中“尚未提交/推送”等句子可能是历史记录。
 
 ## 代码地图
