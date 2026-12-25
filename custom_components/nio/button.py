@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import OPT_DEBUG
 from .coordinator import NioConfigEntry, NioDataUpdateCoordinator
 from .entity import NioEntity, NioOrdersEntity
+from .services import _ensure_admin_context
 
 
 @callback
@@ -53,6 +54,7 @@ class NioRefreshButton(NioEntity, ButtonEntity):
         super().__init__(coordinator, "refresh")
 
     async def async_press(self) -> None:
+        await _ensure_admin_context(self.hass, self._context, entity_id=self.entity_id)
         await self.coordinator.async_request_refresh()
         _debug_diagnostics_notice(self.coordinator)
 
@@ -67,5 +69,6 @@ class NioOrdersRefreshButton(NioOrdersEntity, ButtonEntity):
         super().__init__(coordinator, "refresh_orders")
 
     async def async_press(self) -> None:
+        await _ensure_admin_context(self.hass, self._context, entity_id=self.entity_id)
         await self.coordinator.async_request_refresh()
         _debug_diagnostics_notice(self.coordinator)

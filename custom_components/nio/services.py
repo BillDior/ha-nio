@@ -20,7 +20,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 
 from .api import NioApiError
@@ -44,6 +44,36 @@ SERVICE_CLEAR_DEBUG_ORDERS = "clear_debug_orders"
 
 _LOGGER = logging.getLogger(__name__)
 _CONFIRM_DELAYS = (6.0, 9.0)  # let realtime WS deliver; REST is only a fallback
+
+
+async def _ensure_admin_context(
+    hass: HomeAssistant | None,
+    context,
+    *,
+    entity_id: str | None = None,
+) -> None:
+    """Reject user-initiated actions unless the caller is an active HA admin.
+
+    System/automation calls carry ``context.user_id is None`` and are allowed;
+    any user-scoped call fails closed if auth is unavailable or the user is not admin.
+    """
+    user_id = getattr(context, "user_id", None)
+    if user_id is None:
+        return
+    auth = getattr(hass, "auth", None) if hass is not None else None
+    user = await auth.async_get_user(user_id) if auth is not None else None
+    if user is None or not getattr(user, "is_admin", False):
+        raise Unauthorized(
+            context=context,
+            user_id=user_id,
+            entity_id=entity_id,
+            permission="admin",
+        )
+
+
+async def _ensure_admin(hass: HomeAssistant | None, call: ServiceCall) -> None:
+    """Reject service calls initiated by non-admin users."""
+    await _ensure_admin_context(hass, getattr(call, "context", None))
 
 
 def _control_target_reached(data: dict, action: str) -> bool:
@@ -157,10 +187,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _get_history(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         return runtime.history.history_response()
 
     async def _checkin(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         if READ_ONLY_MODE or not CHECKIN_ENABLED:
             raise ServiceValidationError("Check-in is disabled in this deployment")
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
@@ -170,6 +202,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         schema=vol.Schema({vol.Optional("device_id"): cv.string}), supports_response=SupportsResponse.ONLY)
 
     async def _control(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         if READ_ONLY_MODE:
             raise ServiceValidationError("Vehicle controls are disabled in read-only mode")
         if call.data["action"] not in CONTROL_ACTIONS_ENABLED:
@@ -212,6 +245,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             vol.Optional("pin"): cv.string}))
 
     async def _get_virtual_keys(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         return await runtime.status.client.async_get_virtual_key_summary()
 
@@ -219,6 +253,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         schema=vol.Schema({vol.Optional("device_id"): cv.string}), supports_response=SupportsResponse.ONLY)
 
     async def _get_maintenance(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         data = runtime.status.data.get("maintain_status") or {}
         return {"status": data.get("maintain_status"),
@@ -230,6 +265,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             schema=vol.Schema({vol.Optional("device_id"): cv.string}), supports_response=SupportsResponse.ONLY)
 
     async def _get_service_orders(call: ServiceCall) -> ServiceResponse:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         return runtime.orders.orders_response(
             include_cancelled=call.data["include_cancelled"]
@@ -244,6 +280,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     )
 
     async def _inject_debug_order(call: ServiceCall) -> None:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         sample = call.data.get("sample")
         order = call.data.get("order")
@@ -255,6 +292,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         await runtime.orders.async_inject_debug_order(raw)
 
     async def _clear_debug_orders(call: ServiceCall) -> None:
+        await _ensure_admin(hass, call)
         runtime = _runtime_for_device(hass, call.data.get("device_id"))
         await runtime.orders.async_clear_debug_orders()
 
